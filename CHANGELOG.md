@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Changed
+
+- Requires Pillow 13.0.0 or later: every earlier Pillow has known
+  vulnerabilities (43 in 12.3.0, all fixed in 13.0.0).
+- Requires Python 3.11 or later, as Pillow 13 does. The Python 3.10 `StrEnum`
+  backport in `postfx.enums` is gone; `enum.StrEnum` is used directly.
+
 ## [1.1.0] - 2026-09-22
 
 ### Added
@@ -57,6 +66,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Deterministic, resolution-independent grain (seed from the filename hash).
 - 108 tests.
 
+[1.2.0]: https://github.com/0xBeycan/postfx/releases/tag/v1.2.0
 [1.1.0]: https://github.com/0xBeycan/postfx/releases/tag/v1.1.0
 [1.0.1]: https://github.com/0xBeycan/postfx/releases/tag/v1.0.1
 [1.0.0]: https://github.com/0xBeycan/postfx/releases/tag/v1.0.0

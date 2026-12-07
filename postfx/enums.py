@@ -24,18 +24,7 @@ Members are hand-maintained; `tests/test_enums.py` asserts they stay in sync
 with the YAML themes / `.cube` LUTs actually shipped, so any drift fails CI.
 """
 
-import sys
-
-if sys.version_info >= (3, 11):
-    from enum import StrEnum
-else:  # Python 3.9 / 3.10 — minimal StrEnum backport (str-valued Enum).
-    from enum import Enum
-
-    class StrEnum(str, Enum):
-        """A `str`-valued Enum: a member compares and formats as its value."""
-
-        def __str__(self):
-            return str(self.value)
+from enum import StrEnum
 
 
 class _ThemeNamespace(type):

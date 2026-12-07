@@ -7,7 +7,7 @@ name = "postfx"
 dynamic = ["version"]
 description = "Theme-based image post-processing & film-emulation pipeline — pure Python, CPU, no GPU."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "0xBeycan", email = "halilbeycan0@gmail.com" }]
@@ -28,7 +28,6 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -39,7 +38,7 @@ classifiers = [
 dependencies = [
     "numpy>=1.26",
     "opencv-python-headless>=4.9",
-    "Pillow>=10.0",
+    "Pillow>=13.0.0",
     "PyYAML>=6.0",
 ]
 

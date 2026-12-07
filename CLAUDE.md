@@ -22,14 +22,32 @@ theme-based "look". No GPU, no ML. All code and docs are in English.
 
 ## Commands
 
+Development and tests run in a throwaway container of uv's image with the repo
+mounted at `/work`. The venv lives in the container (`UV_PROJECT_ENVIRONMENT`), so
+nothing is installed or cached in the repo or on the host. pip is not used.
+`requires-python` is `>=3.11`: Pillow 13.0.0, the first release without Pillow's
+known vulnerabilities, needs 3.11.
+
 ```bash
-uv sync --extra dev            # or: pip install -e ".[dev]"
-uv run pytest -q               # tests
-python -m postfx list          # themes (by category) + conditions
-python -m postfx run --input <file|folder> --theme <name> --condition <name> --out <dir>
-python -m postfx sheet --input <image> --out sheet.jpg
+docker run --rm -it -v "$PWD":/work -w /work \
+  -e UV_PROJECT_ENVIRONMENT=/venv -e PYTHONDONTWRITEBYTECODE=1 \
+  ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim bash
+```
+
+Inside it:
+
+```bash
+uv run --locked --extra dev pytest -q -p no:cacheprovider   # tests
+uv audit --locked --preview-features audit-command           # known vulnerabilities in uv.lock (OSV; needs the network)
+uv lock                        # after a dependency change; uv.lock is committed
+uv run python -m postfx list   # themes (by category) + conditions
+uv run python -m postfx run --input <file|folder> --theme <name> --condition <name> --out <dir>
+uv run python -m postfx sheet --input <image> --out sheet.jpg
 uv build                       # build wheel + sdist into dist/
 ```
+
+The gate of a change is the tests, plus the audit whenever `uv.lock` changes. CI
+(`.github/workflows/ci.yml`) runs both on every push to `main` and pull request.
 
 ## Invariants (do not break)
 

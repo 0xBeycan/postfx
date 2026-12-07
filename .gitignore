@@ -11,9 +11,6 @@ dist/
 venv/
 .uv/
 
-# uv lockfile — this is a library; resolve deps fresh (apps would commit this)
-uv.lock
-
 # Test / tooling caches
 .pytest_cache/
 .ruff_cache/
