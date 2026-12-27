@@ -6,6 +6,7 @@ typo-checking.
 `StrEnum` per shipped `themes/` subdirectory:
 
     Theme.Signature.PORTRA_400      # market-standard, reference-grounded looks
+    Theme.Sensor.PHONE_CLEAN        # sensor-noise texture (themes/sensor/)
     Theme.Luts.PUNCH_OVERLAY        # LUT-backed looks (themes/luts/)
     Theme.Experimental.KODACHROME   # earlier / exploratory looks
 
@@ -69,6 +70,16 @@ class Theme(metaclass=_ThemeNamespace):
         FINE_GRAIN_LIGHT = "fine_grain_light"
         FINE_GRAIN_MEDIUM = "fine_grain_medium"
         FINE_GRAIN_HEAVY = "fine_grain_heavy"
+
+    class Sensor(StrEnum):
+        """Texture-only looks of grain kind 'sensor' — a phone's sensor noise,
+        shaped over the tones and scaled to the view, colour untouched. Chain a
+        Signature theme before one for a look; `phone_video` is for clips."""
+
+        PHONE_CLEAN = "phone_clean"
+        PHONE_INDOOR = "phone_indoor"
+        PHONE_LOW_LIGHT = "phone_low_light"
+        PHONE_VIDEO = "phone_video"
 
     class Signature(StrEnum):
         """Market-standard, reference-grounded looks (primary set)."""

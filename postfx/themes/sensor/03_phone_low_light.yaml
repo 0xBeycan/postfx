@@ -1,0 +1,8 @@
+# 03_phone_low_light
+# The same phone in low light: strong luma noise in the mids and shadows, colour blotches in the dark areas. Colour untouched.
+# Suited for: night scenes, dim bars, streets after dark.
+# Levels are estimates from phone camera reviews (residual low-light noise), not measurements.
+name: phone_low_light
+description: Phone in low light; strong luma noise, shadow colour blotches
+
+grain: { kind: sensor, level: 3.0, grain_px: 1.0, chroma_ratio: 0.18, blotch: 1.0, device_mp: 12 }

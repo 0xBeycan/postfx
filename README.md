@@ -24,7 +24,8 @@ no ML, no cloud.
 ## Highlights
 
 - **Theme = YAML.** Code and looks are fully decoupled. 30 themes built in
-  (15 film-stock/industry `signature` looks, 15 `experimental`, 3 texture-only `grain`), plus `.cube` LUT support.
+  (15 film-stock/industry `signature` looks, 15 `experimental`, 3 texture-only `grain`,
+  4 phone `sensor` noise looks), plus `.cube` LUT support.
 - **Pure & deterministic.** Every operation is a pure `(array, params) -> array`
   function. Same image + theme = byte-identical output (grain seed derives from
   the filename).
@@ -98,6 +99,7 @@ across categories, so `--theme <name>` resolves globally.
 | Category | What | Count |
 |----------|------|-------|
 | `grain` | Texture only, colour untouched | 3 |
+| `sensor` | Phone sensor noise (grain kind `sensor`), colour untouched | 4 |
 | `signature` | Market-standard, reference-grounded looks — the primary set | 15 |
 | `luts` | LUT-based themes (a `.cube` file is a selectable look) | 1+ |
 | `experimental` | Earlier / exploratory looks | 15 |
@@ -114,6 +116,24 @@ signature theme before one for a look.
 | `fine_grain_light` | luma 0.018 — the default social-still finish |
 | `fine_grain_medium` | luma 0.028 — visible on skin at 100% |
 | `fine_grain_heavy` | luma 0.040 — the compressed re-upload look |
+
+### Sensor (grain kind `sensor`)
+
+A phone's sensor noise instead of film grain: its level follows the tones the way
+Poisson-Gaussian sensor noise does (variance `a·x + b` in linear light — Foi et al.
+2008, Brooks et al. 2019 — carried through the sRGB curve, held in the shadows,
+fading to 0 toward black — a phone's black point and noise reduction keep a black
+background clean — and at white), luma noise with weaker colour noise, low-frequency colour
+blotches in the shadows, and a view scale: the image stands for the device's whole
+picture (`device_mp`) scaled down, which makes the grain finer and fainter. Levels
+are estimates from phone camera reviews.
+
+| Theme | Character |
+|-------|-----------|
+| `phone_clean` | level 0.9 — a modern phone in good light |
+| `phone_indoor` | level 1.7, faint shadow blotches — interiors |
+| `phone_low_light` | level 3.0, shadow blotches — night |
+| `phone_video` | level 1.2, softer grain, drifts between frames — video |
 
 ### Signature (grounded in real film stocks & industry grades)
 
@@ -206,9 +226,35 @@ Each theme YAML carries the op blocks below. Omitted keys fall back to a neutral
 | `vignette` | `strength`, `feather`, `roundness` | Radial darkening; feather = start radius |
 | `black_point` | `lift` (scalar or `[3]`) | Lifts blacks (matte/faded); can be tinted |
 | `clarity` | `amount`, `radius_frac` | Wide-radius local contrast; negative = soften |
-| `grain` | `luma`, `chroma`, `size`, `floor` | Luminance-weighted, resolution-independent grain. `size` is in px at a 1024 px long edge; below 1 it gets finer than that grid, and at `size <= 1024 / long edge` it is plain per-pixel noise |
+| `grain` | `kind` (`film`, default, or `sensor`); film: `luma`, `chroma`, `size`, `floor`; sensor: `level`, `grain_px`, `chroma_ratio`, `blotch`, `device_mp`, `rho` | Film: luminance-weighted, resolution-independent grain; `size` is in px at a 1024 px long edge; below 1 it gets finer than that grid, and at `size <= 1024 / long edge` it is plain per-pixel noise. Sensor: see below |
 | `sharpen` | `amount`, `radius_frac`, `halo` | Narrow-radius unsharp + optional halo |
 | `jpeg` | `quality`, `cycles` | JPEG re-encode loop (JPEG output only) |
+
+### Sensor grain parameters
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `level` | `0` | Luma noise sigma in 8-bit levels at mid grey, at the device's own pixel size (0 = off). The condition's `grain` multiplier scales it |
+| `grain_px` | `1.0` | The noise's correlation (grain size) in device pixels; below ~0.35 it is per-pixel white noise |
+| `chroma_ratio` | `0.15` | Cb / Cr noise as a fraction of the luma noise. The condition's `chroma_noise` multiplier scales it |
+| `blotch` | `0` | Low-frequency colour blotches in the shadows, in 8-bit levels (full at black, none from luma 0.3 up). Scaled by `chroma_noise` |
+| `device_mp` | `0` | The device picture's megapixels; the image is that picture scaled down, so the grain is finer and fainter. `0` = the image is the device's own pixels |
+| `rho` | `0.85` | Video only: the grain's frame-to-frame correlation (see below) |
+
+### Video: sensor grain in time
+
+`process` is a pure function of one frame. For a clip, keep one
+`postfx.SensorNoiseClip` and pass it with every frame, in order, each with its own
+seed: the sensor grain then runs through an AR(1) process, `n_t = rho·n_(t-1) +
+sqrt(1 - rho²)·e_t`, so its level stays the still's and consecutive frames
+correlate by `rho` — the grain drifts instead of boiling (a fresh draw per frame)
+or sticking. The same seed on consecutive frames keeps the grain frozen.
+
+```python
+clip = postfx.SensorNoiseClip()
+for i, frame in enumerate(frames):
+    out = postfx.process(frame, load_theme("phone_video"), None, 1.0, seed + i, clip=clip)
+```
 
 ## Determinism & constraints
 

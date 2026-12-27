@@ -18,7 +18,9 @@ THEMES_DIR = os.path.join(os.path.dirname(__file__), "themes")
 DEFAULT_CATEGORY = "signature"
 
 # Preferred display/order of categories (unknown categories sort last).
-_CATEGORY_ORDER = {"grain": 0, "signature": 1, "luts": 2, "experimental": 3}
+_CATEGORY_ORDER = {"grain": 0, "sensor": 1, "signature": 2, "luts": 3, "experimental": 4}
+
+GRAIN_KINDS = ("film", "sensor")
 
 # Neutral / no-op defaults. If a theme omits a key, the value here applies and
 # that op leaves the image unchanged.
@@ -47,7 +49,11 @@ DEFAULTS = {
     "vignette": {"strength": 0.0, "feather": 0.5, "roundness": 1.0},
     "black_point": {"lift": 0.0},
     "clarity": {"amount": 0.0, "radius_frac": 0.03},
-    "grain": {"luma": 0.0, "chroma": 0.0, "size": 1.5, "floor": 0.1},
+    # kind 'film' uses luma / chroma / size / floor; kind 'sensor' uses level /
+    # grain_px / chroma_ratio / blotch / device_mp / rho (README, grain).
+    "grain": {"kind": "film", "luma": 0.0, "chroma": 0.0, "size": 1.5, "floor": 0.1,
+              "level": 0.0, "grain_px": 1.0, "chroma_ratio": 0.15, "blotch": 0.0,
+              "device_mp": 0.0, "rho": 0.85},
     "sharpen": {"amount": 0.0, "radius_frac": 0.0015, "halo": 0.0},
     "jpeg": {"quality": 95, "cycles": 0},
     # Optional creative LUT (.cube). Empty file => skipped. Path is resolved
@@ -82,6 +88,10 @@ def validate(raw, source="<theme>"):
     for key, value in raw.items():
         if key in DEFAULTS and not isinstance(value, dict):
             raise ValueError(f"{source}: {key!r} must be a mapping.")
+    kind = raw.get("grain", {}).get("kind", "film")
+    if kind not in GRAIN_KINDS:
+        raise ValueError(f"{source}: grain.kind {kind!r} is not one of "
+                         f"{', '.join(GRAIN_KINDS)}.")
     return True
 
 

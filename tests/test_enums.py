@@ -56,7 +56,9 @@ def test_theme_namespace_behaves_like_a_flat_enum():
 
 def test_theme_groups_match_disk_categories():
     """Each nested group holds exactly its category's theme names."""
-    for group_name, category in [("Signature", "signature"),
+    for group_name, category in [("Grain", "grain"),
+                                 ("Sensor", "sensor"),
+                                 ("Signature", "signature"),
                                  ("Luts", "luts"),
                                  ("Experimental", "experimental")]:
         group = getattr(Theme, group_name)

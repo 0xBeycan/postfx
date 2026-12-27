@@ -9,7 +9,7 @@ import functools
 
 import numpy as np
 
-from .color import LUMA
+from .color import LUMA, srgb_to_linear
 
 
 def _gaussian(img, sigma):
@@ -264,6 +264,129 @@ def grain(img, luma_amount=0.0, chroma_amount=0.0, size=1.5, floor=0.1, seed=0):
     out = img + (float(luma_amount) * luma_n * mid)[..., None]
     out = out + float(chroma_amount) * chroma_n * mid[..., None]
     return np.clip(out, 0.0, 1.0).astype(np.float32)
+
+
+# --- Sensor noise (grain kind 'sensor'), sRGB space -------------------------
+#
+# The noise as it is seen in a device's processed photo or video frame:
+# - Level: sigma in 8-bit levels at mid grey (sRGB 0.46) at the device's own pixel
+#   size, shaped over the tones like Poisson-Gaussian sensor noise (variance
+#   a*x + b in linear light; Foi et al. 2008, Brooks et al. 2019) carried through
+#   the sRGB curve, held to SENSOR_SHADOW_CAP times mid grey's in the shadows,
+#   faded to 0 toward black (a phone's black point and noise reduction clean
+#   near-black tones: a black background stays clean) and to 0 at white.
+#   The level is the theme's times the condition's, never estimated from the image.
+# - View: the image stands for the device's whole picture scaled to its size, a
+#   view scale f >= 1. A field with Gaussian correlation of grain_px device px,
+#   area-averaged by f, keeps sqrt((1 + A) / (f^2 + A)) of its sigma
+#   (A = 4 pi grain_px^2) and a correlation of sqrt(grain_px^2 + (f^2 - 1) / 12) / f
+#   image px.
+# - Colour: a luma field, Cb / Cr fields at chroma_ratio of it, and low-frequency
+#   chroma blotches in the shadows.
+
+SENSOR_MID_GREY = 0.46     # sRGB of 18 % linear
+SENSOR_SHADOW_CAP = 2.0    # the shadows' noise is held to twice mid grey's (estimate)
+SENSOR_BLACK_FADE = 0.12   # the noise rises from 0 at black to full at this sRGB luma (estimate)
+SENSOR_WHITE_FADE = 0.05   # the noise fades to 0 over the last 5 % below white
+SENSOR_WHITE_PX = 0.35     # a correlation below this many px is drawn as white noise
+SENSOR_BLOTCH_PX = 12.0    # the shadow blotches' correlation, in device px
+SENSOR_BLOTCH_TOP = 0.3    # blotches only below this luma (and faded toward black too)
+
+
+def sensor_view_scale(device_mp, h, w):
+    """f, the linear downscale from a device picture of `device_mp` megapixels to
+    an h x w image (1 or more; device_mp <= 0 means the image is the device's own
+    pixels: 1)."""
+    if device_mp <= 0:
+        return 1.0
+    return max(1.0, float(np.sqrt(device_mp * 1e6 / (h * w))))
+
+
+def sensor_seen(grain_px, f):
+    """(correlation sigma in image px, sigma factor) of a field of `grain_px`
+    device px seen at view scale f."""
+    area = 4.0 * np.pi * grain_px * grain_px
+    corr = np.sqrt(grain_px * grain_px + (f * f - 1.0) / 12.0) / f
+    return float(corr), float(np.sqrt((1.0 + area) / (f * f + area)))
+
+
+def _unit_field(rng, shape, sigma):
+    """An (H, W, C) standard normal field with Gaussian correlation `sigma` px,
+    rescaled to sigma 1 per channel."""
+    n = rng.standard_normal(shape, dtype=np.float32)
+    if sigma >= SENSOR_WHITE_PX:
+        n = _gaussian(n, sigma)
+        n = n / np.maximum(n.std(axis=(0, 1), keepdims=True), 1e-6)
+    return n.astype(np.float32, copy=False)
+
+
+def sensor_fields(h, w, grain_px=1.0, f=1.0, seed=0):
+    """(H, W, 5) unit noise fields of one image: luma, Cb, Cr correlated as
+    `grain_px` device px seen at view scale f, then two blotch fields correlated
+    over SENSOR_BLOTCH_PX device px (drawn on a coarse grid, then enlarged)."""
+    import cv2
+    rng = np.random.default_rng(int(seed))
+    fine = _unit_field(rng, (h, w, 3), sensor_seen(grain_px, f)[0])
+    sigma = max(SENSOR_BLOTCH_PX / f, 1.0)
+    q = max(1, int(sigma // 2))
+    coarse = _unit_field(rng, (max(2, -(-h // q)), max(2, -(-w // q)), 2), sigma / q)
+    blotch = cv2.resize(coarse, (w, h), interpolation=cv2.INTER_CUBIC)
+    blotch = blotch / np.maximum(blotch.std(axis=(0, 1), keepdims=True), 1e-6)
+    return np.concatenate([fine, blotch.astype(np.float32)], axis=2)
+
+
+def sensor_step(prev, fresh, rho):
+    """The next video frame's fields: n_t = rho n_(t-1) + sqrt(1 - rho^2) e_t, an
+    AR(1) process that keeps unit sigma, so the grain drifts with a frame-to-frame
+    correlation of rho instead of being drawn anew (boiling) or stuck. `prev` None
+    (the first frame) or of another shape starts the clip at `fresh`."""
+    if prev is None or prev.shape != fresh.shape:
+        return fresh
+    rho = float(np.clip(rho, 0.0, 1.0))
+    return (rho * prev + np.sqrt(1.0 - rho * rho) * fresh).astype(np.float32)
+
+
+def _sensor_shape(v):
+    x = np.maximum(srgb_to_linear(np.clip(v, 0.0, 1.0)), 0.0031308)
+    return np.sqrt(x + 0.045) * (1.055 / 2.4) * np.power(x, 1.0 / 2.4 - 1.0)
+
+
+def sensor_tone(y):
+    """(H, W) noise sigma over the sRGB luma `y`, relative to mid grey's:
+    sqrt(x + 0.25 * 0.18) times the sRGB curve's slope at the linear value x,
+    held to SENSOR_SHADOW_CAP, faded to 0 toward black and at white."""
+    mid = float(_sensor_shape(np.float32(SENSOR_MID_GREY)))
+    rel = np.minimum(_sensor_shape(y) / mid, SENSOR_SHADOW_CAP)
+    return (rel * _black_fade(y) * np.clip((1.0 - y) / SENSOR_WHITE_FADE, 0.0, 1.0)).astype(np.float32)
+
+
+def _black_fade(y):
+    """0 at black rising smoothly (smoothstep) to 1 at SENSOR_BLACK_FADE."""
+    t = np.clip(y / SENSOR_BLACK_FADE, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def sensor_noise(img, fields, level=0.0, chroma_ratio=0.15, blotch=0.0,
+                 grain_px=1.0, f=1.0):
+    """sRGB image plus the noise of `fields` (sensor_fields / sensor_step): luma
+    `level` 8-bit levels at mid grey at the device's own px, times the view's
+    sigma factor and the tone shape; Cb / Cr at chroma_ratio of it; `blotch`
+    levels of chroma in the shadows (below luma 0.3, faded toward black)."""
+    if level <= 0 and blotch <= 0:
+        return img
+    y = img @ LUMA
+    sigma = (float(level) / 255.0) * sensor_seen(grain_px, f)[1] * sensor_tone(y)
+    shadows = (np.clip((SENSOR_BLOTCH_TOP - y) / SENSOR_BLOTCH_TOP, 0.0, 1.0) * _black_fade(y)
+               * (float(blotch) / 255.0))
+    # The noise in (Y, Cb, Cr) with Cb = (B - Y) / 1.8556, Cr = (R - Y) / 1.5748,
+    # added to the image as its RGB difference (where the noise is 0 the image is untouched).
+    dy = sigma * fields[..., 0]
+    dcb = sigma * chroma_ratio * fields[..., 1] + shadows * fields[..., 3]
+    dcr = sigma * chroma_ratio * fields[..., 2] + shadows * fields[..., 4]
+    dr = dy + 1.5748 * dcr
+    db = dy + 1.8556 * dcb
+    dg = (dy - LUMA[0] * dr - LUMA[2] * db) / LUMA[1]
+    return np.clip(img + np.stack([dr, dg, db], axis=2), 0.0, 1.0).astype(np.float32)
 
 
 def sharpen(img, amount=0.0, radius_frac=0.0015, halo=0.0):

@@ -13,14 +13,14 @@ from . import color, imgio, ops
 from .condition import (DEFAULT_CONDITION, get_condition, list_conditions,
                         load_condition)
 from .enums import Condition, Luts, Theme
-from .pipeline import process, resolve_theme
+from .pipeline import SensorNoiseClip, process, resolve_theme
 from .theme import (DEFAULT_CATEGORY, list_categories, list_luts, list_themes,
                     load_theme)
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 __all__ = [
-    "process", "process_file", "resolve_theme", "load_theme", "list_themes",
+    "process", "process_file", "SensorNoiseClip", "resolve_theme", "load_theme", "list_themes",
     "list_categories", "list_luts", "get_condition", "load_condition",
     "list_conditions", "DEFAULT_CONDITION", "DEFAULT_CATEGORY",
     "Theme", "Condition", "Luts",

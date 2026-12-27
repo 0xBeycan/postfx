@@ -16,7 +16,7 @@ theme-based "look". No GPU, no ML. All code and docs are in English.
 | `postfx/sheet.py` | Contact-sheet (theme grid) generation |
 | `postfx/cli.py` | `run` / `sheet` / `list` |
 | `postfx/enums.py` | Typed `StrEnum` names: `Theme` / `Condition` / `Luts` (public API) |
-| `postfx/themes/{signature,experimental,luts}/` | Theme YAMLs + bundled `.cube` |
+| `postfx/themes/{grain,sensor,signature,experimental,luts}/` | Theme YAMLs + bundled `.cube` |
 | `postfx/conditions/` | Condition YAMLs (`neutral` default + 5 shooting conditions) |
 | `tests/` | pytest suite |
 

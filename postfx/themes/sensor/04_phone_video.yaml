@@ -1,0 +1,8 @@
+# 04_phone_video
+# A phone's 4K video indoors: softer, larger grain than a still (video noise reduction), drifting slowly from frame to frame. Colour untouched.
+# Suited for: video frames; pass a SensorNoiseClip and a per-frame seed so the grain drifts with correlation rho.
+# Levels are estimates from phone video reviews, not measurements.
+name: phone_video
+description: Phone 4K video; soft grain that drifts slowly between frames
+
+grain: { kind: sensor, level: 1.2, grain_px: 2.0, chroma_ratio: 0.15, blotch: 0.3, device_mp: 8.3, rho: 0.85 }

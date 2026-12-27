@@ -1,0 +1,8 @@
+# 01_phone_clean
+# A modern phone's main camera in good light: faint per-pixel luma noise, almost no colour noise. Colour untouched.
+# Suited for: daylight stills that should read as a phone photo at 100%.
+# Levels are estimates from phone camera reviews (low photo noise in good light), not measurements.
+name: phone_clean
+description: Modern phone in good light; faint luma sensor noise
+
+grain: { kind: sensor, level: 0.9, grain_px: 1.0, chroma_ratio: 0.15, blotch: 0.0, device_mp: 12 }

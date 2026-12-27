@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+
+- Grain kind `sensor` (`grain.kind: sensor`, beside the default `film`): a
+  phone's sensor noise — Poisson-Gaussian level over the tones carried through
+  sRGB, capped in the shadows, faded toward black (a black background stays
+  clean) and at white; the level comes from the theme and condition only; luma plus weaker chroma noise;
+  low-frequency chroma blotches in the shadows; a view scale from the device's
+  megapixels. Keys `level`, `grain_px`, `chroma_ratio`, `blotch`, `device_mp`,
+  `rho`; conditions scale `level` (grain) and `chroma_ratio` / `blotch`
+  (chroma_noise). An unknown `grain.kind` raises.
+- `sensor` theme category: `phone_clean`, `phone_indoor`, `phone_low_light`,
+  `phone_video`; `Theme.Sensor` enum group.
+- `SensorNoiseClip` and `process(..., clip=)`: a video's sensor grain as an AR(1)
+  process in time, constant level, frame-to-frame correlation `grain.rho`.
+
 ## [1.2.0] - 2026-12-07
 
 ### Changed

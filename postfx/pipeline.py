@@ -10,7 +10,33 @@ from . import color, ops
 from .theme import DEFAULTS, load_theme
 
 
-def process(img, theme, condition=None, strength=1.0, seed=0):
+class SensorNoiseClip:
+    """The state a video clip's sensor grain carries from frame to frame.
+
+    Make one per clip and pass it to process(..., clip=) for every frame, in
+    order, each frame with its own seed (e.g. base seed + frame index). A sensor
+    grain then runs through an AR(1) process in time (ops.sensor_step): its level
+    stays the theme's and consecutive frames' grain correlates by the theme's
+    grain.rho, so it drifts as a phone's temporal noise reduction leaves it,
+    instead of boiling (a fresh draw per frame) or sticking (one draw for all).
+    A frame with the previous frame's seed keeps the previous grain (a fixed
+    seed is a frozen grain). Other grain kinds ignore it.
+    """
+
+    def __init__(self):
+        self.fields = None
+        self.seed = None
+
+    def step(self, fresh, rho, seed):
+        """The fields of the next frame, drawn as `fresh` from `seed`."""
+        if self.fields is not None and seed == self.seed and self.fields.shape == fresh.shape:
+            return self.fields
+        self.fields = ops.sensor_step(self.fields, fresh, rho)
+        self.seed = seed
+        return self.fields
+
+
+def process(img, theme, condition=None, strength=1.0, seed=0, clip=None):
     """Apply a theme + condition + global strength to a single image.
 
     img      : float32 [0,1] sRGB, HxWx3
@@ -18,6 +44,8 @@ def process(img, theme, condition=None, strength=1.0, seed=0):
     condition: {'grain','chroma_noise','halation'} multipliers, or None
     strength : 0=original, 1=full theme, 1.5=over (linear blend/extrapolate)
     seed     : integer for grain determinism
+    clip     : a SensorNoiseClip the caller keeps across a video's frames, or
+               None (a still): a sensor grain then drifts in time (AR(1))
     """
     condition = condition or {}
     grain_mul = condition.get("grain", 1.0)
@@ -89,10 +117,14 @@ def process(img, theme, condition=None, strength=1.0, seed=0):
     cl = t["clarity"]
     srgb = ops.clarity(srgb, cl["amount"], cl["radius_frac"])
 
-    # 16. Grain (luminance-weighted; condition multipliers here)
+    # 16. Grain (condition multipliers here): film grain (luminance-weighted)
+    #     or sensor noise (Poisson-Gaussian over the tones, view-scaled)
     gr = t["grain"]
-    srgb = ops.grain(srgb, gr["luma"] * grain_mul, gr["chroma"] * chroma_mul,
-                     gr["size"], gr.get("floor", 0.1), seed)
+    if gr.get("kind", "film") == "sensor":
+        srgb = _sensor_grain(srgb, gr, grain_mul, chroma_mul, seed, clip)
+    else:
+        srgb = ops.grain(srgb, gr["luma"] * grain_mul, gr["chroma"] * chroma_mul,
+                         gr["size"], gr.get("floor", 0.1), seed)
 
     # 17. Sharpening (+ optional halo)
     sh = t["sharpen"]
@@ -106,6 +138,22 @@ def process(img, theme, condition=None, strength=1.0, seed=0):
         srgb = np.clip(original + float(strength) * (srgb - original), 0.0, 1.0)
 
     return srgb.astype(np.float32)
+
+
+def _sensor_grain(srgb, gr, grain_mul, chroma_mul, seed, clip):
+    """Step 16 for grain kind 'sensor': the condition's grain multiplier scales
+    the level, its chroma_noise multiplier the chroma ratio and the blotches."""
+    level = gr["level"] * grain_mul
+    blotch = gr["blotch"] * chroma_mul
+    if level <= 0 and blotch <= 0:
+        return srgb
+    h, w = srgb.shape[:2]
+    f = ops.sensor_view_scale(gr["device_mp"], h, w)
+    fields = ops.sensor_fields(h, w, gr["grain_px"], f, seed)
+    if clip is not None:
+        fields = clip.step(fields, gr["rho"], seed)
+    return ops.sensor_noise(srgb, fields, level, gr["chroma_ratio"] * chroma_mul,
+                            blotch, gr["grain_px"], f)
 
 
 def resolve_theme(theme):
