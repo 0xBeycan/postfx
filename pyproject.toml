@@ -71,3 +71,8 @@ exclude = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Advisories the dependency audit (uv audit) passes over, each with its reason, only while no fixed version exists.
+# GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, its newest): a crash in ImageMath's integer division, which postfx does not use.
+[tool.uv.audit]
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
